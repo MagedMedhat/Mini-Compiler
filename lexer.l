@@ -1,40 +1,31 @@
 %{
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "parser.tab.h"
+
 #define MAX_STR 1024
 
-/*
-NOTES:
-1- %x mean exclusive (a new mode with just the rules that start with <name of the mode (in this case COMMENT and STRING)>)
-2- the ?i mean case insensitive
-*/
+extern int error_count;
+int curr_lineno = 1;
 
+static int   comment_depth = 0;
+static int   string_len = 0;
+static const char *string_error = NULL;
 
-/* Token codes: 0-255 are single characters, 0 is EOF */
-enum {
-    ERROR = 258, IDENT, INT, FLOAT, STRING,
-    ZEKO, DEF, RETURN, IF, THEN, ELSE, FI,
-    WHILE, LOOP, POOL, PRINT, NOT, TRUE, FALSE,
-    EQ, NE, LE, GE
-};
+static void lex_error(const char *msg) {
+    printf("#%d ERROR \"%s\"\n", curr_lineno, msg);
+    error_count++;
+}
 
-int   curr_lineno = 1;
-char *token_value = NULL;
-// for comments
-int   comment_depth = 0;
-// for strings
-char  string_buf[MAX_STR + 1];
-int   string_len = 0;
-char *string_error = NULL;
-
-static void add_char(char c) {
+static void add_char(void) {
     if (string_error) return;
     if (string_len >= MAX_STR) {
         string_error = "String constant too long";
         return;
     }
-    string_buf[string_len++] = c;
+    string_len++;
 }
-
 %}
 
 %option noyywrap
@@ -43,9 +34,7 @@ static void add_char(char c) {
 
 DIGIT       [0-9]
 FLOAT_LIT   {DIGIT}+[.]{DIGIT}+
-ISTART      [a-zA-Z_]
-ICHAR       [a-zA-Z_0-9]
-IDENTIFIER  {ISTART}{ICHAR}*
+IDENTIFIER  [a-zA-Z_][a-zA-Z_0-9]*
 
 %%
 (?i:zeko)       { return ZEKO; }
@@ -63,100 +52,69 @@ IDENTIFIER  {ISTART}{ICHAR}*
 "true"          { return TRUE; }
 "false"         { return FALSE; }
 
-{DIGIT}+        { token_value = yytext; return INT; }
-{FLOAT_LIT}     { token_value = yytext; return FLOAT; }
-{IDENTIFIER}    { token_value = yytext; return IDENT; }
+{DIGIT}+        { return INT; }
+{FLOAT_LIT}     { return FLOAT; }
+{IDENTIFIER}    { yylval.sval = strdup(yytext); return IDENT; }
 
 "=="            { return EQ; }
 "!="            { return NE; }
 "<="            { return LE; }
 ">="            { return GE; }
+"<"             { return LT; }
+">"             { return GT; }
+"="             { return ASSIGN; }
+"+"             { return PLUS; }
+"-"             { return MINUS; }
+"*"             { return MULTIPLY; }
+"/"             { return DIVIDE; }
+"%"             { return MOD; }
+";"             { return SEMICOLON; }
+","             { return COMMA; }
+"("             { return LPAREN; }
+")"             { return RPAREN; }
+"{"             { return LBRACE; }
+"}"             { return RBRACE; }
 
 "/*"                { comment_depth = 1; BEGIN(COMMENT); }
-"*/"                { token_value = "Unmatched */"; return ERROR; }
+"*/"                { lex_error("Unmatched */"); }
 
 <COMMENT>"/*"       { comment_depth++; }
-<COMMENT>"*/"       { comment_depth--; if (comment_depth == 0) BEGIN(INITIAL); }
+<COMMENT>"*/"       { if (--comment_depth == 0) BEGIN(INITIAL); }
 <COMMENT>\n         { curr_lineno++; }
 <COMMENT>[^*/\n]+   { /* skip comment text */ }
-<COMMENT>[*/]       { /* a lone * or / inside a comment */ }
-<COMMENT><<EOF>>    { token_value = "EOF in comment"; BEGIN(INITIAL); return ERROR; }
+<COMMENT>[*/]       { /* a lone * or / */ }
+<COMMENT><<EOF>>    { lex_error("EOF in comment"); BEGIN(INITIAL); return 0; }
 
 \"                  { string_len = 0; string_error = NULL; BEGIN(STR); }
 
-<STR>\"          {
+<STR>\"             {
                         BEGIN(INITIAL);
-                        if (string_error) { token_value = string_error; return ERROR; }
-                        string_buf[string_len] = '\0';
-                        token_value = string_buf;
-                        return STRING;
+                        if (string_error) lex_error(string_error);
+                        else return STRING;
                     }
-<STR>\n          {
+<STR>\n             {
                         BEGIN(INITIAL);
                         yyless(0);
-                        if (!string_error) string_error = "Unterminated string constant";
-                        token_value = string_error;
-                        return ERROR;
+                        lex_error(string_error ? string_error : "Unterminated string constant");
                     }
-<STR>\0          { if (!string_error) string_error = "String contains null character"; }
-<STR>\\\n        { curr_lineno++; add_char('\n'); }
-<STR>\\n         { add_char('\n'); }
-<STR>\\t         { add_char('\t'); }
-<STR>\\.         {
-                        if (yytext[1] == '\0') {
-                            if (!string_error) string_error = "String contains null character";
-                        } else {
-                            add_char(yytext[1]);
-                        }
-                    }
-<STR>\\          { /* lone backslash right before end of file */ }
-<STR>[^\\\"\n\0]+ {
+<STR>\0             { if (!string_error) string_error = "String contains null character"; }
+<STR>\\\n           { curr_lineno++; add_char(); }
+<STR>\\\0           { if (!string_error) string_error = "String contains null character"; }
+<STR>\\.            { add_char(); }
+<STR>\\             { /* lone backslash at end of file */ }
+<STR>[^\\\"\n\0]+   {
                         int i;
-                        for (i = 0; i < yyleng; i++) add_char(yytext[i]);
+                        for (i = 0; i < yyleng; i++) add_char();
                     }
-<STR><<EOF>>     {
+<STR><<EOF>>        {
                         BEGIN(INITIAL);
-                        if (!string_error) string_error = "EOF in string constant";
-                        token_value = string_error;
-                        return ERROR;
+                        lex_error(string_error ? string_error : "EOF in string constant");
+                        return 0;
                     }
-
-[-+*/%=<>(){},;]  { return yytext[0]; }
 
 "//".*          { /* skip line comment */ }
 \n              { curr_lineno++; }
 [ \t\r]+        { /* skip whitespace */ }
 
-.               { token_value = yytext; return ERROR; }
-
+.               { lex_error(yytext); }
 %%
-
-static const char *names[] = {
-    "ERROR", "IDENT", "INT", "FLOAT", "STRING",
-    "ZEKO", "DEF", "RETURN", "IF", "THEN", "ELSE", "FI",
-    "WHILE", "LOOP", "POOL", "PRINT", "NOT", "TRUE", "FALSE",
-    "'=='", "'!='", "'<='", "'>='"
-};
-
-int main(int argc, char **argv) {
-    if (argc > 1) {
-        yyin = fopen(argv[1], "r");
-        if (!yyin) { perror(argv[1]); return 1; }
-    }
-
-    int tok;
-    while ((tok = yylex()) != 0) {
-        if (tok < ERROR) {
-            printf("#%d '%c'\n", curr_lineno, tok);
-        } else if (tok == ERROR) {
-            printf("#%d ERROR \"%s\"\n", curr_lineno, token_value);
-        } else if (tok == IDENT || tok == INT || tok == FLOAT) {
-            printf("#%d %s %s\n", curr_lineno, names[tok - ERROR], token_value);
-        } else if (tok == STRING) {
-            printf("#%d STRING \"%s\"\n", curr_lineno, token_value);
-        } else {
-            printf("#%d %s\n", curr_lineno, names[tok - ERROR]);
-        }
-    }
-    return 0;
-}
