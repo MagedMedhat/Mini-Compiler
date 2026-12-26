@@ -1,0 +1,275 @@
+===== good.cl
+ZEKO a
+ZEKO b
+  NUM 10
+ZEKO s
+  OP +
+    STR "a"
+    STR "b"
+ZEKO t
+  BOOL true
+PRINT
+  ID a
+PRINT
+  ID s
+PRINT
+  ID t
+PRINT
+  OP /
+    NUM 7
+    NUM 2
+PRINT
+  OP %
+    NUM 7
+    NUM 2
+PRINT
+  OP *
+    NEG
+      NUM 2
+    NUM 3
+PRINT
+  OP +
+    NUM 1
+    OP *
+      NUM 2
+      NUM 3
+PRINT
+  OP -
+    OP -
+      NUM 10
+      NUM 4
+    NUM 3
+PRINT
+  OP *
+    OP +
+      NUM 1
+      NUM 2
+    NUM 3
+PRINT
+  OP <
+    ID b
+    NUM 5
+PRINT
+  OP <=
+    ID b
+    NUM 10
+PRINT
+  OP >
+    ID b
+    NUM 5
+PRINT
+  OP >=
+    ID b
+    NUM 11
+PRINT
+  OP ==
+    ID b
+    NUM 10
+PRINT
+  OP !=
+    ID b
+    NUM 10
+ASSIGN a
+  OP *
+    ID b
+    NUM 2
+PRINT
+  ID a
+IF
+  COND
+    OP >
+      ID a
+      NUM 10
+  THEN
+    PRINT
+      STR "big"
+IF
+  COND
+    OP <
+      ID a
+      NUM 10
+  THEN
+    PRINT
+      STR "small"
+  ELSE
+    PRINT
+      NEG
+        ID a
+IF
+  COND
+    ID t
+  THEN
+IF
+  COND
+    ID t
+  THEN
+  ELSE
+BLOCK
+BLOCK
+  PRINT
+    STR "in a block"
+ZEKO i
+ZEKO j
+FOR
+  INIT
+    ASSIGN i
+      NUM 1
+  COND
+    OP <=
+      ID i
+      NUM 3
+  STEP
+    ASSIGN i
+      OP +
+        ID i
+        NUM 1
+  BODY
+    FOR
+      INIT
+        ASSIGN j
+          NUM 1
+      COND
+        OP <=
+          ID j
+          NUM 3
+      STEP
+        ASSIGN j
+          OP +
+            ID j
+            NUM 1
+      BODY
+        IF
+          COND
+            OP ==
+              ID i
+              ID j
+          THEN
+            PRINT
+              OP *
+                ID i
+                ID j
+FOR
+  INIT
+    ASSIGN i
+      NUM 0
+  COND
+    OP >
+      ID i
+      NUM 1
+  STEP
+    ASSIGN i
+      OP +
+        ID i
+        NUM 1
+  BODY
+    PRINT
+      STR "never"
+FOR
+  INIT
+    ASSIGN i
+      NUM 0
+  COND
+    OP <
+      ID i
+      NUM 2
+  STEP
+    ASSIGN i
+      OP +
+        ID i
+        NUM 1
+  BODY
+ZEKO y
+  NUM 1
+FOR
+  INIT
+    ASSIGN i
+      NUM 0
+  COND
+    OP <
+      ID i
+      ID y
+  STEP
+    ASSIGN i
+      OP +
+        ID i
+        NUM 1
+  BODY
+    PRINT
+      ID i
+---
+0
+ab
+1
+3.5
+1
+-6
+7
+3
+9
+0
+1
+1
+0
+1
+0
+20
+big
+-20
+in a block
+1
+4
+9
+0
+===== bad.cl
+#4 syntax error
+#9 syntax error
+#13 syntax error
+#17 syntax error
+#21 syntax error
+#25 ERROR "#"
+#25 syntax error
+#29 ERROR "@"
+#32 ERROR "Unterminated string constant"
+#36 ERROR "Unmatched */"
+#42 syntax error
+errors: 11
+===== err1.cl
+PRINT
+  ID y
+---
+#1 runtime error: undeclared variable y
+===== err2.cl
+ASSIGN y
+  NUM 5
+---
+#1 runtime error: undeclared variable y
+===== err3.cl
+ZEKO x
+  NUM 1
+ZEKO x
+  NUM 2
+---
+#2 runtime error: already declared x
+===== err4.cl
+PRINT
+  OP -
+    STR "a"
+    NUM 1
+---
+#1 runtime error: bad operands for -
+===== err5.cl
+PRINT
+  OP /
+    NUM 1
+    NUM 0
+---
+#1 runtime error: division by zero
+===== err6.cl
+IF
+  COND
+    STR "yes"
+  THEN
+    PRINT
+      NUM 1
+---
+#3 runtime error: condition is not a number
