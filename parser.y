@@ -236,6 +236,11 @@ struct symbol *find(char *name) {
     return NULL;
 }
 
+void runtimeError(int line, const char *msg, const char *detail) {
+    printf("#%d runtime error: %s%s\n", line, msg, detail);
+    exit(0);                              
+}
+
 struct symbol *lookup(struct Node *n) {
     struct symbol *s = find(n->name);
     if (s == NULL) runtimeError(n->line, "undeclared variable ", n->name);
@@ -322,12 +327,6 @@ void printTree(struct Node *n, int depth) {
 }
 
 
-void runtimeError(int line, const char *msg, const char *detail) {
-    printf("#%d runtime error: %s%s\n", line, msg, detail);
-    exit(0);                              
-}
-
-
 struct value eval(struct Node *n) {
     if (n->type == NODE_NUM || n->type == NODE_BOOL) return num(n->number);
     if (n->type == NODE_STR) return str(n->name);
@@ -386,6 +385,7 @@ void exec(struct Node *n) {
             case NODE_ZEKO: {
                 struct value v = n->a ? eval(n->a) : num(0);
                 if (find(n->name)) runtimeError(n->line, "already declared ", n->name);
+                if (symbol_count == 1000) runtimeError(n->line, "too many variables", "");   /* new */
                 symbolTable[symbol_count].name = n->name;
                 symbolTable[symbol_count].val = v;
                 symbol_count++;

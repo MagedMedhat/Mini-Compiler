@@ -25,7 +25,7 @@ You need [WinFlexBison](https://github.com/lexxmark/winflexbison) and `gcc` (for
 win_bison -d parser.y
 win_flex lexer.l
 gcc parser.tab.c lex.yy.c -o parser
-parser good.cl
+parser tests/good.cl
 ```
 
 Run Bison first, because it generates `parser.tab.h`, which the lexer includes. On Linux, use `bison` and `flex`, and add `-lm` to the `gcc` command.
@@ -154,7 +154,7 @@ source file
 
      |
      v
-     
+
 lexer.l (yylex)
 
      |  tokens and yylval
@@ -237,7 +237,7 @@ No differences from `fc` means every test passed.
 - **`zeko` replaces `var`.** It is the declaration keyword, and the tree prints `ZEKO name`. The assignment sheet uses `var` and `VAR`.
 - **Strings are never freed.** Nodes and variables may share one pointer, and the program is short-lived.
 - **Condition errors** report the line stored in the `if` or `for` node, which is where its `fi` or `pool` was read.
-- **Limit:** the symbol table holds 1000 variables and does not check for overflow.
+- **Limit:** the symbol table holds 1000 variables. One more stops the program with a runtime error.
 
 ## Debugging log
 
