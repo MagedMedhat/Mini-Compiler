@@ -9,8 +9,9 @@
 extern int error_count;
 int curr_lineno = 1;
 
-static int   comment_depth = 0;
-static int   string_len = 0;
+static int comment_depth = 0;
+static char string_buf[MAX_STR + 1];
+static int string_len = 0;
 static const char *string_error = NULL;
 
 static void lex_error(const char *msg) {
@@ -18,14 +19,26 @@ static void lex_error(const char *msg) {
     error_count++;
 }
 
-static void add_char(void) {
+static void add_char(char c) {
     if (string_error) return;
     if (string_len >= MAX_STR) {
         string_error = "String constant too long";
         return;
     }
-    string_len++;
+   string_buf[string_len++] = c;
 }
+
+static char unescape(char c) {          /* the letter after a backslash */
+    switch (c) {
+        case 'n': return '\n';
+        case 't': return '\t';
+        case 'b': return '\b';
+        case 'f': return '\f';
+        default:  return c;             /* \" gives ", \\ gives \ */
+    }
+}
+
+
 %}
 
 %option noyywrap
@@ -49,11 +62,12 @@ IDENTIFIER  [a-zA-Z_][a-zA-Z_0-9]*
 (?i:pool)       { return POOL; }
 (?i:print)      { return PRINT; }
 (?i:not)        { return NOT; }
+(?i:for)        { return FOR; }
 "true"          { return TRUE; }
 "false"         { return FALSE; }
 
-{DIGIT}+        { return INT; }
-{FLOAT_LIT}     { return FLOAT; }
+{DIGIT}+        { yylval.dval = atof(yytext); return INT; }
+{FLOAT_LIT}     { yylval.dval = atof(yytext); return FLOAT; }
 {IDENTIFIER}    { yylval.sval = strdup(yytext); return IDENT; }
 
 "=="            { return EQ; }
@@ -90,22 +104,28 @@ IDENTIFIER  [a-zA-Z_][a-zA-Z_0-9]*
 <STR>\"             {
                         BEGIN(INITIAL);
                         if (string_error) lex_error(string_error);
-                        else return STRING;
+                        else {
+                            string_buf[string_len] = '\0';      /* end the text */
+                            yylval.sval = strdup(string_buf);   /* keep a copy */
+                            return STRING;
+                        }                    
                     }
+
 <STR>\n             {
                         BEGIN(INITIAL);
                         yyless(0);
                         lex_error(string_error ? string_error : "Unterminated string constant");
                     }
 <STR>\0             { if (!string_error) string_error = "String contains null character"; }
-<STR>\\\n           { curr_lineno++; add_char(); }
+<STR>\\\n           { curr_lineno++; add_char('\n'); }
 <STR>\\\0           { if (!string_error) string_error = "String contains null character"; }
-<STR>\\.            { add_char(); }
+<STR>\\.            { add_char(unescape(yytext[1])); }
 <STR>\\             { /* lone backslash at end of file */ }
 <STR>[^\\\"\n\0]+   {
                         int i;
-                        for (i = 0; i < yyleng; i++) add_char();
+                        for (i = 0; i < yyleng; i++) add_char(yytext[i]);
                     }
+
 <STR><<EOF>>        {
                         BEGIN(INITIAL);
                         lex_error(string_error ? string_error : "EOF in string constant");
